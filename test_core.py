@@ -1,4 +1,5 @@
 from core import *
+from pxr import Usd, UsdGeom, Sdf, Gf
 
 
 def test_validate_asset_name():
@@ -99,3 +100,53 @@ def test_write_metadata(tmp_path):
 	write_metadata(json_path, metadata)
 
 	assert read_metadata(json_path) == metadata
+
+
+def test_write_latest(tmp_path):
+	version_usd = tmp_path / "publish" / "v003" / "table_v003.usd"
+	latest_path = write_latest(tmp_path, "table", version_usd)
+
+	assert latest_path == tmp_path / "table.usd"
+	assert latest_path.exists()
+
+
+def test_read_latest_version(tmp_path):
+	version_usd = tmp_path / "publish" / "v003" / "table_v003.usd"
+
+	latest_path = write_latest(tmp_path, "table", version_usd)
+
+	assert read_latest_version(latest_path) == 3
+
+
+def test_write_latest_overwrite(tmp_path):
+	vers_01 = tmp_path / "publish" / "v001" / "table_v001.usd"
+	vers_02 = tmp_path / "publish" / "v002" / "table_v002.usd"
+
+	write_latest(tmp_path, "table", vers_01)
+	latest_path = write_latest(tmp_path, "table", vers_02)
+
+	assert read_latest_version(latest_path) == 2
+
+
+def test_read_latest_version_missing(tmp_path):
+	assert read_latest_version(tmp_path / "nothing.usd") is None
+
+
+def test_write_layer_metadata(tmp_path):
+	usd_path = tmp_path / "test.usda"
+	layer = Sdf.Layer.CreateNew(str(usd_path))
+	layer.Save()
+
+	metadata = {"asset": "table",
+				"category": "props",
+				"version": 3,
+				"usd_file": "table_v003.usd",
+				"user": "hugo",
+				"date": "2026-12-17T12:00:00",
+				"source_scene": "Props_kitchen",
+				"houdini_version": "22.0.508"}
+
+	write_layer_metadata(usd_path, metadata)
+	reloaded = Sdf.Layer.OpenAsAnonymous(str(usd_path))
+
+	assert reloaded.customLayerData == metadata

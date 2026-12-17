@@ -1,8 +1,10 @@
 import getpass
 import json
 import re
+
 from datetime import datetime
 from pathlib import Path
+from pxr import Usd, UsdGeom, Sdf, Gf
 
 NAME_PATTERN = r"[a-z_0-9]+"
 
@@ -104,3 +106,45 @@ def write_metadata(json_path: Path, metadata: dict) -> None:
 	"""Write the metadata dict to a JSON file."""
 	with json_path.open("w", encoding="utf-8") as f:
 		json.dump(metadata, f, indent=4, ensure_ascii=False)
+
+
+def write_latest(asset_path: Path, asset: str, version_usd: Path)-> Path:
+	"""Write the latest version of the usd"""
+	latest_path = asset_path / f"{asset}.usd"
+	ref_path = "./" + version_usd.relative_to(asset_path).as_posix()
+	if latest_path.exists():
+		latest_path.unlink()
+	write_asset = Usd.Stage.CreateNew(str(latest_path))
+	asset_prim = write_asset.DefinePrim(f"/{asset}")
+	asset_prim.GetReferences().AddReference(ref_path)
+	write_asset.SetDefaultPrim(asset_prim)
+	write_asset.GetRootLayer().Save()
+	return latest_path
+
+
+def read_latest_version(latest_path: Path) -> int | None:
+	"""Read the latest version of the usd"""
+	layer = Sdf.Layer.FindOrOpen(str(latest_path))
+	if not layer:
+		return None
+	prim_name = layer.defaultPrim
+	prim_spec = layer.GetPrimAtPath(f"/{prim_name}")
+	references = prim_spec.referenceList.prependedItems
+	if not references:
+		return None
+	asset_path = references[0].assetPath
+	parsed = parse_asset_name(Path(asset_path).name)
+	if not parsed:
+		return None
+	asset, version = parsed
+	return version
+
+
+def write_layer_metadata(usd_path: Path, metadata: dict) -> None:
+	"""Write the metadata dict into the usd file."""
+	layer = Sdf.Layer.FindOrOpen(str(usd_path))
+	if not layer:
+		return None
+	layer.customLayerData = metadata
+
+	layer.Save()
